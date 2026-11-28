@@ -49,6 +49,8 @@ const tauriApi = {
   sessionSetup: (project: string) => invoke<Session>("session_setup", { project }),
   /** Claude Opus delegating the roadmap's parallel work to agents and merging it on an integration branch. */
   sessionOrchestrate: (req: OrchestrateRequest) => invoke<Session>("session_orchestrate", { req }),
+  /** How many agents a running orchestrator may run at once. */
+  sessionSetParallel: (id: string, parallel: number) => invoke<Session>("session_set_parallel", { id, parallel }),
   /** Runs the game from the main checkout or a worktree; again where it runs, restarts it. */
   sessionPlay: (project: string, path?: string) => invoke<Session>("session_play", { project, path }),
   sessionResume: (id: string) => invoke<Session>("session_resume", { id }),

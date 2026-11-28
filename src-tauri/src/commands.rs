@@ -158,6 +158,7 @@ pub async fn session_setup(app: AppHandle, project: String) -> Result<sessions::
             model: None,
             effort: None,
             worker_effort: None,
+            parallel: None,
         };
         sessions::start(&app, req)
     })
@@ -169,6 +170,12 @@ pub async fn session_setup(app: AppHandle, project: String) -> Result<sessions::
 #[tauri::command]
 pub async fn session_orchestrate(app: AppHandle, req: sessions::OrchestrateRequest) -> Result<sessions::Session, String> {
     blocking(move || sessions::orchestrate(&app, req)).await
+}
+
+/// How many agents a running orchestrator may run at once.
+#[tauri::command]
+pub async fn session_set_parallel(app: AppHandle, id: String, parallel: u32) -> Result<sessions::Session, String> {
+    blocking(move || sessions::set_parallel(&app, &id, parallel)).await
 }
 
 /// Runs the game from the main checkout, or from the worktree at `path`; again where it runs, restarts it.

@@ -2,6 +2,7 @@
 import { computed, onMounted } from "vue";
 import { Bot, Code, FlaskConical, Network, Play, Plus, Power, RotateCcw, ScanSearch, Send } from "lucide-vue-next";
 import AgentIcon from "../components/AgentIcon.vue";
+import OrchestrationCard from "../components/OrchestrationCard.vue";
 import StatusDot from "../components/StatusDot.vue";
 import TerminalView from "../components/TerminalView.vue";
 import WorktreeLane from "../components/WorktreeLane.vue";
@@ -9,7 +10,6 @@ import type { Session, Worktree } from "../domain/types";
 import {
   confirmAsk,
   fail,
-  go,
   handOver,
   inspectSession,
   now,
@@ -21,7 +21,6 @@ import {
   resumeSession,
   sessionsByUrgency,
   startSession,
-  statusOf,
   stopSession,
   store,
 } from "../state/store";
@@ -138,26 +137,9 @@ function statusText(s: Session) {
     <div class="split">
       <aside class="lanes">
         <p v-if="store.worktreesError" class="error">{{ store.worktreesError }}</p>
-        <section v-for="g in board.groups" :key="g.orchestrator.id" class="orchestration">
-          <button class="orch-head" :class="{ on: g.orchestrator.id === selectedId }" @click="go({ name: 'agents', session: g.orchestrator.id })">
-            <Network :size="15" class="orch-icon" />
-            <span class="orch-title">{{ g.orchestrator.title }}</span>
-            <StatusDot :status="statusOf(g.all)" />
-          </button>
-          <div class="orch-work">
-            <button
-              v-for="w in g.all.filter((s) => s.role === 'worker' && s.item)"
-              :key="w.id"
-              class="fact"
-              :title="w.title"
-              @click="store.drawer = w.item"
-            >
-              <StatusDot :status="w.status" /><span class="code">{{ w.item }}</span>
-            </button>
-            <span v-if="!g.all.some((s) => s.role === 'worker')" class="muted">Aucun agent lancé pour l'instant</span>
-          </div>
+        <OrchestrationCard v-for="g in board.groups" :key="g.orchestrator.id" :orchestrator="g.orchestrator" :sessions="g.all" :selected-id="selectedId">
           <WorktreeLane v-for="l in g.lanes" :key="l.worktree?.path ?? l.sessions[0].id" :worktree="l.worktree" :sessions="l.sessions" :selected-id="selectedId" />
-        </section>
+        </OrchestrationCard>
         <WorktreeLane v-for="l in board.lanes" :key="l.worktree!.path" :worktree="l.worktree" :sessions="l.sessions" :selected-id="selectedId" />
         <WorktreeLane v-if="board.elsewhere.length" :sessions="board.elsewhere" :selected-id="selectedId" />
       </aside>
@@ -236,70 +218,6 @@ function statusText(s: Session) {
   padding: 16px 12px 24px 16px;
   overflow-y: auto;
   border-right: 1px solid var(--line);
-}
-.orchestration {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px 4px 4px 7px;
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--accent) 5%, transparent);
-  border: 1px solid var(--accent-line);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.orch-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 6px;
-  border-radius: var(--radius-sm);
-  text-align: left;
-}
-.orch-head:hover {
-  background: var(--surface-0);
-}
-.orch-head.on {
-  background: var(--accent-soft);
-}
-.orch-head .dot {
-  margin-top: 5px;
-}
-.orch-icon {
-  flex: none;
-  margin-top: 1px;
-  color: var(--accent);
-}
-.orch-title {
-  flex: 1;
-  min-width: 0;
-  color: var(--bright);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  font-stretch: 125%;
-  line-height: 1.35;
-}
-.orch-work {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  padding: 0 6px 4px 28px;
-  font-size: var(--text-xs);
-}
-.fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 4px;
-  background: var(--surface-0);
-  color: var(--accent);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-}
-.fact:hover {
-  background: var(--surface-1);
 }
 .error {
   padding: 8px;

@@ -50,6 +50,12 @@ async function archiveWorktree(w: Worktree) {
   }
 }
 
+/**
+ * What an agent said last when its turn ended, or what it asks: where it stands without opening its terminal. An
+ * orchestrator's agent says it in the orchestration's card, above its lane.
+ */
+const said = (s: Session) => (s.role !== "worker" && (s.status === "idle" || s.status === "waiting") ? s.message : null);
+
 const live = () => props.sessions.some((s) => s.status !== "offline");
 
 /** Its work looks landed: nothing ahead of the base, or its PR merged. The core checks again before deleting. */
@@ -101,23 +107,22 @@ function landed(w: Worktree) {
       <p v-if="worktree.lastCommit" class="commit"><span class="muted">{{ ago(worktree.lastCommitAt, now) }}</span> {{ worktree.lastCommit }}</p>
     </template>
     <header v-else class="lane-head"><span class="branch">Ailleurs</span></header>
-    <button
-      v-for="s in sessions"
-      :key="s.id"
-      class="session"
-      :class="{ on: s.id === selectedId }"
-      @click="go({ name: 'agents', session: s.id })"
-    >
-      <StatusDot :status="s.status" />
-      <AgentIcon :agent="s.agent" :size="13" />
-      <span class="title">{{ s.item ? `${s.item} ${s.title}` : s.title }}</span>
-      <span class="when">{{ ago(s.statusAt, now) }}</span>
-    </button>
+    <template v-for="s in sessions" :key="s.id">
+      <button class="session" :class="{ on: s.id === selectedId }" @click="go({ name: 'agents', session: s.id })">
+        <StatusDot :status="s.status" />
+        <AgentIcon :agent="s.agent" :size="13" />
+        <span class="title">{{ s.item ? `${s.item} ${s.title}` : s.title }}</span>
+        <span v-if="s.effort" class="effort">{{ s.effort }}</span>
+        <span class="when">{{ ago(s.statusAt, now) }}</span>
+      </button>
+      <p v-if="said(s)" class="said" :class="{ asks: s.status === 'waiting' }" :title="said(s)!">{{ said(s) }}</p>
+    </template>
   </section>
 </template>
 
 <style scoped>
 .lane {
+  position: relative;
   padding: 10px 8px 8px;
   border-radius: var(--radius-md);
   background: var(--raised);
@@ -148,13 +153,22 @@ function landed(w: Worktree) {
 .grow {
   flex: 1;
 }
+/* Over the head's right end, so the branch name keeps the whole width until the pointer comes. */
 .lane-tools {
+  position: absolute;
+  top: 8px;
+  right: 6px;
   display: flex;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: -10px 0 8px var(--raised);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 120ms;
 }
 .lane:hover .lane-tools {
   opacity: 1;
+  pointer-events: auto;
 }
 .facts {
   display: flex;
@@ -234,8 +248,22 @@ function landed(w: Worktree) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.when {
+.when,
+.effort {
   color: var(--overlay);
   font-size: var(--text-2xs);
+}
+.said {
+  margin: -2px 8px 4px 37px;
+  overflow: hidden;
+  color: var(--subtext);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.said.asks {
+  color: var(--attention);
 }
 </style>

@@ -65,6 +65,7 @@ pub fn run() {
             commands::agent_options,
             commands::session_setup,
             commands::session_orchestrate,
+            commands::session_set_parallel,
             commands::session_play,
             commands::session_resume,
             commands::session_stop,

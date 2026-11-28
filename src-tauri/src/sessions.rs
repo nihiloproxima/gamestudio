@@ -48,6 +48,14 @@ pub struct Session {
     /// An orchestrator's: the effort the user set for all its agents. Without one, it picks each agent's.
     #[serde(default)]
     pub worker_effort: Option<String>,
+    /// An orchestrator's: how many of its agents may run at once. Set by the user, who can change it while it runs;
+    /// `start` holds it to it.
+    #[serde(default)]
+    pub parallel: Option<u32>,
+    /// An orchestrator's: the items its agents were started on, in order, so what it took on stays in sight once
+    /// their sessions are gone.
+    #[serde(default)]
+    pub delegated: Vec<String>,
 }
 
 static RECORDS: Mutex<Vec<Session>> = Mutex::new(Vec::new());
@@ -208,6 +216,9 @@ pub struct StartRequest {
     /// Set by `orchestrate`: the effort of every agent the orchestrator launches.
     #[serde(skip)]
     pub worker_effort: Option<String>,
+    /// Set by `orchestrate`: how many agents it may run at once.
+    #[serde(skip)]
+    pub parallel: Option<u32>,
 }
 
 /// Claude Code's effort levels, lowest first (`claude --effort`).
@@ -509,6 +520,9 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
             return Err(format!("{} est déjà pris par {} : choisis un autre élément", i.id, s.id));
         }
     }
+    if let Some(lead) = lead {
+        has_room(lead, &list())?;
+    }
     // A free session can take a mission — grooming the roadmap, brainstorming — instead of an item: it works in the
     // main checkout, auto mode, and touches the tracker, not the code.
     let preset = req.preset.as_deref().map(str::trim).filter(|p| !p.is_empty());
@@ -592,17 +606,26 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
         status: if brief_file.is_some() { "working" } else { "idle" }.into(),
         status_at: now,
         message: None,
-        parent: parent.map(|p| p.id),
+        parent: parent.as_ref().map(|p| p.id.clone()),
         role,
         model,
         effort,
         worker_effort: req.worker_effort.clone(),
+        parallel: req.parallel,
+        delegated: Vec::new(),
     };
     spawn(&session, command.as_deref())?;
     {
         let mut records = RECORDS.lock().unwrap();
         records.push(session.clone());
         save(&records);
+    }
+    if let (Some(lead), Some(i)) = (lead, &item) {
+        update(&lead.id, |s| {
+            if !s.delegated.contains(&i.id) {
+                s.delegated.push(i.id.clone());
+            }
+        });
     }
     // Starting an agent on an item means it is being worked on.
     if let Some(i) = &item {
@@ -681,6 +704,8 @@ pub fn play(app: &AppHandle, project: &str, path: Option<&str>) -> Result<Sessio
             model: None,
             effort: None,
             worker_effort: None,
+            parallel: None,
+            delegated: Vec::new(),
         }
     });
     spawn(&session, Some(&command))?;
@@ -715,7 +740,8 @@ pub struct OrchestrateRequest {
 fn orchestrate_prompt(project: &store::Project, branch: &str, parallel: u32, worker_effort: Option<&str>, instructions: &str) -> String {
     let mut text = format!(
         "Tu orchestres le travail sur {} en autonomie. Lance d'abord `studio guide orchestrate` et suis-le jusqu'au \
-         bout. Ta branche d'intégration est {branch} ; au plus {parallel} agents en parallèle.",
+         bout. Ta branche d'intégration est {branch} ; au plus {parallel} agents en parallèle, une limite que \
+         l'utilisateur peut changer en cours de route (`studio wait` te le dit).",
         project.meta.name
     );
     text += &match worker_effort {
@@ -733,9 +759,7 @@ fn orchestrate_prompt(project: &store::Project, branch: &str, parallel: u32, wor
 /// first one to start an agent on it (`start`).
 pub fn orchestrate(app: &AppHandle, req: OrchestrateRequest) -> Result<Session, String> {
     let parallel = req.parallel;
-    if !(1..=8).contains(&parallel) {
-        return Err(format!("Entre 1 et 8 agents en parallèle, pas {parallel}"));
-    }
+    check_parallel(parallel)?;
     let worker_effort = req.worker_effort.filter(|e| !e.trim().is_empty());
     check_effort(worker_effort.as_deref())?;
     let project = store::project(&req.project)?;
@@ -755,8 +779,45 @@ pub fn orchestrate(app: &AppHandle, req: OrchestrateRequest) -> Result<Session, 
         model: None,
         effort: Some(req.effort.unwrap_or_else(|| "xhigh".into())),
         worker_effort,
+        parallel: Some(parallel),
     };
     start(app, req)
+}
+
+fn check_parallel(parallel: u32) -> Result<(), String> {
+    match parallel {
+        1..=8 => Ok(()),
+        _ => Err(format!("Entre 1 et 8 agents en parallèle, pas {parallel}")),
+    }
+}
+
+/// Whether an orchestrator may start one more agent, within the limit the user set. Its running agents count, idle
+/// ones included: each holds a worktree until it is merged and stopped.
+fn has_room(lead: &Session, all: &[Session]) -> Result<(), String> {
+    let running = all
+        .iter()
+        .filter(|s| s.parent.as_deref() == Some(lead.id.as_str()) && s.role.as_deref() == Some("worker") && s.status != "offline")
+        .count();
+    match lead.parallel {
+        Some(max) if running >= max as usize => Err(format!(
+            "Déjà {running} agent{} en cours, ta limite est de {max} : fusionne ou arrête-en un (studio stop) avant \
+             d'en lancer un autre",
+            if running > 1 { "s" } else { "" }
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Changes how many agents an orchestrator may run at once, while it runs. Agents beyond a lowered limit keep
+/// working; it starts no new one until it is back under it. `studio wait` tells it.
+pub fn set_parallel(app: &AppHandle, id: &str, parallel: u32) -> Result<Session, String> {
+    check_parallel(parallel)?;
+    if find(id)?.role.as_deref() != Some("orchestrator") {
+        return Err(format!("{id} n'est pas un orchestrateur"));
+    }
+    update(id, |s| s.parallel = Some(parallel));
+    changed(app);
+    find(id)
 }
 
 /// Types `text` into a session and submits it, as if typed in its terminal: how an orchestrator answers its agents.
@@ -972,6 +1033,7 @@ pub fn inspect(app: &AppHandle, target: &str, kind: &str, context: &str, effort:
         model: None,
         effort: effort.map(str::to_owned),
         worker_effort: None,
+        parallel: None,
     };
     let session = start(app, req)?;
     update(&session.id, |s| s.parent = Some(target.to_string()));
@@ -1123,6 +1185,8 @@ mod tests {
             model: None,
             effort: Some("xhigh".into()),
             worker_effort: worker_effort.map(str::to_owned),
+            parallel: None,
+            delegated: Vec::new(),
         };
         let effort = |agent, asked, lead: Option<&Session>| choice(agent, None, asked, lead).map(|(_, e)| e);
         assert_eq!(effort("claude", None, None), Ok(None));
@@ -1134,6 +1198,46 @@ mod tests {
         assert_eq!(effort("claude", Some("low"), Some(&lead(Some("high")))), Ok(Some("high".into())));
         assert_eq!(effort("claude", None, Some(&lead(Some("high")))), Ok(Some("high".into())));
         assert_eq!(effort("codex", None, Some(&lead(Some("high")))), Ok(None));
+    }
+
+    #[test]
+    fn an_orchestrator_keeps_to_its_limit() {
+        let session = |id: &str, parent: Option<&str>, role: &str, status: &str| Session {
+            id: id.into(),
+            project: "frostholm".into(),
+            item: None,
+            title: id.into(),
+            agent: "claude".into(),
+            cwd: "/tmp".into(),
+            branch: None,
+            created: String::new(),
+            claude_session: None,
+            status: status.into(),
+            status_at: String::new(),
+            message: None,
+            parent: parent.map(str::to_owned),
+            role: Some(role.into()),
+            model: None,
+            effort: None,
+            worker_effort: None,
+            parallel: None,
+            delegated: Vec::new(),
+        };
+        let mut lead = session("orch", None, "orchestrator", "working");
+        lead.parallel = Some(2);
+        let mut all = vec![
+            session("fro-1-claude", Some("orch"), "worker", "idle"),
+            session("fro-2-claude", Some("orch"), "worker", "offline"),
+            session("fro-1-review", Some("orch"), "review", "working"),
+        ];
+        assert!(has_room(&lead, &all).is_ok());
+        all.push(session("fro-3-claude", Some("orch"), "worker", "working"));
+        assert!(has_room(&lead, &all).unwrap_err().starts_with("Déjà 2 agents en cours, ta limite est de 2"));
+        lead.parallel = Some(3);
+        assert!(has_room(&lead, &all).is_ok());
+        // An orchestrator started before limits were kept has none.
+        lead.parallel = None;
+        assert!(has_room(&lead, &all).is_ok());
     }
 
     #[test]

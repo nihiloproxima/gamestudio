@@ -126,6 +126,11 @@ and only you can answer it: an agent drives only the agents it launched, and nev
 that needs your decision (an idea, a vague task, a design call) is left aside with a note. Merged tasks stay in
 review until you have tried them.
 
+You choose how many agents it runs at once (1 to 8), and can change it while it runs, from its card in the agents
+view: `studio start` holds it to the limit, and `studio wait` tells it as soon as you change it. The card lists every
+task it took on with where it stands (working, waiting on you, to review, merged, set aside) and what each agent
+said last, so you can follow it without opening a terminal.
+
 ### Free sessions: groom and brainstorm
 
 "Lancer un agent" (<kbd>A</kbd>) also starts a session without a task, in the main checkout — no worktree, no branch.

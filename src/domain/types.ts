@@ -123,6 +123,10 @@ export interface Session {
   effort: Effort | null;
   /** An orchestrator's: the effort the user set for all its agents; null when it picks each agent's. */
   workerEffort: Effort | null;
+  /** An orchestrator's: how many of its agents may run at once; the user can change it while it runs. */
+  parallel: number | null;
+  /** An orchestrator's: the items its agents were started on, in order. */
+  delegated: string[];
 }
 
 export interface StartRequest {

@@ -392,6 +392,16 @@ export async function orchestrate(req: Omit<OrchestrateRequest, "project">) {
   }
 }
 
+/** Changes how many agents a running orchestrator may run at once; `studio wait` tells it. */
+export async function setParallel(id: string, parallel: number) {
+  try {
+    await api.sessionSetParallel(id, parallel);
+    await refreshSessions();
+  } catch (e) {
+    fail(e, "Orchestration");
+  }
+}
+
 /** Runs the game from the main checkout or a worktree, and shows its output; again where it runs, restarts it. */
 export async function playGame(path?: string) {
   try {

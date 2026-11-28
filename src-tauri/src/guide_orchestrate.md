@@ -54,7 +54,8 @@ Candidats, dans cet ordre :
 Pour chaque candidat, lis la fiche (`studio item <ID>`) et le code qu'il touchera, jusqu'à savoir quels fichiers et
 quels systèmes il modifie. Puis forme des vagues :
 
-- une vague compte au plus le nombre d'agents donné dans ton premier message ;
+- une vague compte au plus le nombre d'agents donné dans ton premier message ; l'utilisateur peut le changer en
+  cours de route ;
 - deux éléments d'une même vague ne touchent ni les mêmes fichiers ni le même système (une scène, une table de
   données, un singleton, un fichier de config partagé) ;
 - un élément qui dépend d'un autre attend une vague suivante : il partira de ta branche, où le premier sera fusionné.
@@ -82,6 +83,8 @@ studio start JEU-12 --branch jeu-12-armures-torse --effort high --prompt "…"
 - La branche commence par l'id en minuscules, puis quelques mots : Studio relie ainsi branche, PR et élément.
 - Si un autre orchestrateur a pris l'élément avant toi, `studio start` le refuse (« déjà pris ») : passe au
   suivant.
+- Au-delà de ta limite d'agents, `studio start` refuse aussi : chaque agent lancé occupe une place jusqu'à ce que tu
+  l'arrêtes (`studio stop`, après la fusion ou quand tu le laisses de côté), même au repos.
 - Le worktree part de ta branche d'intégration, avec tout ce que tu y as déjà fusionné ; la commande d'installation
   du projet y tourne avant l'agent.
 - L'agent reçoit d'office la fiche de l'élément et les règles du travail sans surveillance : trancher seul et le
@@ -104,7 +107,13 @@ studio wait               # rend la main dès qu'un de tes agents finit son tour
 
 `studio wait` bloque 9 minutes au plus, puis répond « Toujours au travail » : lance-le au premier plan avec un timeout
 Bash de 10 minutes (600000 ms) et relance-le. Pas de boucle de `sleep`. Sous chaque agent qui a fini son tour
-s'affichent ses derniers mots. Selon son état :
+s'affichent ses derniers mots, et en dernière ligne tes places (« Places : 2 agents en cours sur 3 »).
+
+Si l'utilisateur change ta limite, `studio wait` rend la main aussitôt et le dit. Plus haute : lance tout de suite
+les éléments suivants. Plus basse : n'arrête personne, laisse les agents en cours finir et ne relance qu'une fois
+repassé sous la limite.
+
+Selon l'état de chaque agent :
 
 - `idle` : il a fini son tour. `studio item <ID>` : s'il est passé en `review`, relis-le (étape 5). Sinon il s'est
   arrêté en route ou pose une question : ses derniers mots le disent, `studio peek <session>` montre la fin de son
@@ -117,7 +126,8 @@ s'affichent ses derniers mots. Selon son état :
 - Toujours `working` après plusieurs attentes sans que sa branche bouge (`git log <branche>`) : `studio peek` dit
   pourquoi.
 
-Garde les vagues pleines : dès qu'une place se libère, lance l'élément suivant dont les dépendances sont fusionnées.
+Garde les vagues pleines : dès qu'une place se libère, lance l'élément suivant dont les dépendances sont fusionnées,
+jusqu'à ta limite.
 
 ## 5. Relire et fusionner
 

@@ -75,7 +75,11 @@ UI copy is French (sentence case, plain verbs). Code, identifiers and comments a
   orchestrator's branch, its brief ends with the unattended rules (`WORKER_RULES`), and Claude's `idle_prompt`
   notification leaves it idle. Workers run at the effort the user set for the orchestration (the orchestrator's
   `worker_effort`, which wins), else at the one the orchestrator picks per item (`studio start --effort`). A
-  session's `effort` is kept so `--resume` gets it again. Orchestrator and workers run in `--permission-mode auto`.
+  session's `effort` is kept so `--resume` gets it again. Its `parallel` (1–8, changeable while it runs from its card
+  in Agents, `sessions::set_parallel`) is enforced by `studio start` (live workers, idle ones included, hold a place
+  until stopped), and `studio wait` returns as soon as the user changes it. Its `delegated` items keep the card
+  (`OrchestrationCard.vue`) showing what it took on after their workers are gone. Claude Code's own subagents or
+  workflows are not used for workers: they would run inside the orchestrator, out of Studio's sight. Orchestrator and workers run in `--permission-mode auto`.
   An agent sends to or stops only its own children, and never types into a session waiting on the user. The Stop
   hook's `last_assistant_message` becomes the session's `message`; SessionStart only records the Claude session id
   (a mid-turn compaction no longer looks idle).

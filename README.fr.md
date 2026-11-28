@@ -134,6 +134,11 @@ fait passer un agent en ambre, et toi seul peux y répondre : un agent ne pilote
 jamais à une permission. Ce qui demande ta décision (une idée, une tâche floue, un choix de design) est laissé de
 côté avec une note. Les tâches fusionnées restent en revue jusqu'à ce que tu les aies essayées.
 
+Tu choisis combien d'agents il fait tourner à la fois (de 1 à 8), et tu peux le changer pendant qu'il tourne, depuis
+sa carte dans la vue des agents : `studio start` l'y tient, et `studio wait` le prévient dès que tu changes la limite.
+La carte liste chaque tâche qu'il a prise et où elle en est (au travail, t'attend, à relire, fusionnée, laissée de
+côté), avec les derniers mots de chaque agent : tu suis l'orchestration sans ouvrir de terminal.
+
 ### Une session libre pour trier la roadmap
 
 « Lancer un agent » (<kbd>A</kbd>) accepte aussi de partir sans tâche, dans le dépôt principal — pas de worktree, pas

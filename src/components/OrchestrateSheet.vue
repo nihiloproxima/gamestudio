@@ -6,7 +6,7 @@ import { EFFORTS, type Effort } from "../domain/types";
 import { activeMilestone, go, isOpen, orchestrate, orchestrators, project, store } from "../state/store";
 
 /** Starts the orchestrator: Claude Opus picks what can move in parallel, delegates it to agents and merges it. */
-const CHOICES = [2, 3, 4, 5];
+const CHOICES = [1, 2, 3, 4, 5, 6, 7, 8];
 const saved = Number(localStorage.getItem("orchestrate.parallel"));
 const parallel = ref(CHOICES.includes(saved) ? saved : 3);
 const savedEffort = (key: string) => {
@@ -51,7 +51,8 @@ async function launch() {
         </p>
         <p class="intro muted">
           Tout tourne en mode auto : les agents ne te demandent rien, sauf ce que Claude refuse de faire seul. Ce qui
-          demande ta décision est laissé de côté, avec une note.
+          demande ta décision est laissé de côté, avec une note. Le nombre d'agents se change aussi pendant qu'il
+          tourne, depuis Agents.
         </p>
 
         <div class="row">

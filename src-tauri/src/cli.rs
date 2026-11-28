@@ -495,8 +495,20 @@ fn watch<'a>(list: &'a [Value], ids: &'a [String]) -> (Vec<(&'a String, Option<&
     (watched, settled)
 }
 
-/// `studio wait`: polls until one of the watched sessions stops working (end of its turn, a question, a stop) or
-/// the timeout, then prints them. With no ids, it watches the working sessions the caller launched.
+/// The limit the user set on the orchestrator `me` (none for another session), and how many of its agents run.
+fn places(list: &[Value], me: Option<&str>) -> Option<(u64, usize)> {
+    let me = me?;
+    let limit = list.iter().find(|s| text(s, "id") == me)?.get("parallel")?.as_u64()?;
+    let running = list
+        .iter()
+        .filter(|s| text(s, "parent") == me && text(s, "role") == "worker" && text(s, "status") != "offline")
+        .count();
+    Some((limit, running))
+}
+
+/// `studio wait`: polls until one of the watched sessions stops working (end of its turn, a question, a stop), the
+/// user changes the caller's limit of agents, or the timeout, then prints them. With no ids, it watches the working
+/// sessions the caller launched.
 fn wait(args: &Args) -> Result<(), String> {
     let timeout = match args.value("--timeout") {
         Some(t) => t.parse::<u64>().map_err(|_| "--timeout attend un nombre de secondes")?,
@@ -505,22 +517,31 @@ fn wait(args: &Args) -> Result<(), String> {
     let req = Request::Sessions { ctx: context(args) };
     let fetch = || send(&req).map(|v| v.as_array().cloned().unwrap_or_default());
     let mut list = fetch()?;
+    let me = caller();
     let ids: Vec<String> = match args.positional.get(1..).filter(|ids| !ids.is_empty()) {
         Some(ids) => ids.to_vec(),
-        None => {
-            working_children(&list, &caller().ok_or("Précise les sessions à attendre : studio wait <session>…")?)
+        None => working_children(&list, me.as_deref().ok_or("Précise les sessions à attendre : studio wait <session>…")?),
+    };
+    let limit = places(&list, me.as_deref()).map(|(l, _)| l);
+    let print_places = |list: &[Value]| {
+        if let Some((limit, running)) = places(list, me.as_deref()) {
+            println!("Places : {running} agent{} en cours sur {limit}.", if running > 1 { "s" } else { "" });
         }
     };
     if ids.is_empty() {
         println!("Aucun de tes agents ne travaille.");
+        print_places(&list);
         return Ok(());
     }
     let deadline = std::time::Instant::now() + Duration::from_secs(timeout);
     loop {
         let (watched, settled) = watch(&list, &ids);
         let late = std::time::Instant::now() >= deadline;
-        if settled || late {
-            if !settled {
+        let new_limit = places(&list, me.as_deref()).map(|(l, _)| l).filter(|l| Some(*l) != limit);
+        if settled || late || new_limit.is_some() {
+            if let Some(l) = new_limit {
+                println!("L'utilisateur a changé ta limite : au plus {l} agent{} en parallèle.", if l > 1 { "s" } else { "" });
+            } else if !settled {
                 println!("Toujours au travail au bout de {timeout} s :");
             }
             for (id, s) in watched {
@@ -529,6 +550,7 @@ fn wait(args: &Args) -> Result<(), String> {
                     None => println!("{id:<24} n'existe plus"),
                 }
             }
+            print_places(&list);
             return Ok(());
         }
         std::thread::sleep(Duration::from_secs(3));
@@ -672,6 +694,20 @@ mod tests {
         // A session stopped and forgotten meanwhile settles the wait too.
         assert!(watch(&list[1..], &ids).1);
         assert!(working_children(&list, "someone-else").is_empty());
+    }
+
+    #[test]
+    fn wait_counts_an_orchestrators_places() {
+        let list = vec![
+            json!({ "id": "orch", "role": "orchestrator", "status": "working", "parallel": 3 }),
+            json!({ "id": "fro-1-claude", "parent": "orch", "role": "worker", "status": "idle" }),
+            json!({ "id": "fro-2-claude", "parent": "orch", "role": "worker", "status": "offline" }),
+            json!({ "id": "fro-1-claude-review", "parent": "orch", "role": "review", "status": "working" }),
+            json!({ "id": "free", "status": "working" }),
+        ];
+        assert_eq!(places(&list, Some("orch")), Some((3, 1)));
+        assert_eq!(places(&list, Some("free")), None);
+        assert_eq!(places(&list, None), None);
     }
 
     #[test]
