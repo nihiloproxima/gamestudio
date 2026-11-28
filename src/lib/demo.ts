@@ -114,13 +114,13 @@ const items: Item[] = [
 ];
 
 const sessions: Session[] = [
-  { id: "orchestration-0930", project: "frostholm", item: null, title: "Jalon 3 : armures et Nova (FRO-1, FRO-2)", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/orchestration-2026-10-29-0930", branch: "orchestration-2026-10-29-0930", created: ago(60), claudeSession: null, status: "working", statusAt: ago(3), message: null, parent: null, role: "orchestrator", effort: "xhigh", workerEffort: null, model: null, parallel: 3, delegated: ["FRO-13", "FRO-1", "FRO-2"] },
-  { id: "fro-1-claude", project: "frostholm", item: "FRO-1", title: "Armures : slot de torse et de jambes", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/fro-1-armures", branch: "fro-1-armures", created: ago(95), claudeSession: null, status: "waiting", statusAt: ago(4), message: "Claude a besoin de ta permission pour lancer godot --headless", parent: "orchestration-0930", role: "worker", effort: "high", workerEffort: null, model: null, parallel: null, delegated: [] },
-  { id: "fro-2-claude", project: "frostholm", item: "FRO-2", title: "Bâton de feu : la Nova repousse trop loin", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/fro-2-nova-recul", branch: "fro-2-nova-recul", created: ago(40), claudeSession: null, status: "working", statusAt: ago(1), message: null, parent: "orchestration-0930", role: "worker", effort: "medium", workerEffort: null, model: null, parallel: null, delegated: [] },
-  { id: "fro-4-codex", project: "frostholm", item: "FRO-4", title: "Talents : afficher le coût en points", agent: "codex", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(240), claudeSession: null, status: "working", statusAt: ago(1), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [] },
-  { id: "frostholm-shell", project: "frostholm", item: null, title: "Terminal", agent: "shell", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(30), claudeSession: null, status: "idle", statusAt: ago(30), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [] },
-  { id: "sfx-forge", project: "frostholm", item: null, title: "Sons de la forge (ElevenLabs)", agent: "claude", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(20), claudeSession: null, status: "working", statusAt: ago(2), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [] },
-  { id: "emb-1-claude", project: "ember", item: "EMB-1", title: "Le récit du troisième talisman", agent: "claude", cwd: "/Users/ada/code/ember", branch: null, created: ago(50), claudeSession: null, status: "waiting", statusAt: ago(12), message: "J'ai fini le premier jet du récit, tu veux le relire ?", parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [] },
+  { id: "orchestration-0930", project: "frostholm", item: null, title: "Jalon 3 : armures et Nova (FRO-1, FRO-2)", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/orchestration-2026-10-29-0930", branch: "orchestration-2026-10-29-0930", created: ago(60), claudeSession: null, status: "working", statusAt: ago(3), message: null, parent: null, role: "orchestrator", effort: "xhigh", workerEffort: null, model: null, parallel: 3, delegated: ["FRO-13", "FRO-1", "FRO-2"], workflow: false },
+  { id: "fro-1-claude", project: "frostholm", item: "FRO-1", title: "Armures : slot de torse et de jambes", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/fro-1-armures", branch: "fro-1-armures", created: ago(95), claudeSession: null, status: "waiting", statusAt: ago(4), message: "Claude a besoin de ta permission pour lancer godot --headless", parent: "orchestration-0930", role: "worker", effort: "high", workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
+  { id: "fro-2-claude", project: "frostholm", item: "FRO-2", title: "Bâton de feu : la Nova repousse trop loin", agent: "claude", cwd: "/Users/ada/.studio/worktrees/frostholm/fro-2-nova-recul", branch: "fro-2-nova-recul", created: ago(40), claudeSession: null, status: "working", statusAt: ago(1), message: null, parent: "orchestration-0930", role: "worker", effort: "medium", workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
+  { id: "fro-4-codex", project: "frostholm", item: "FRO-4", title: "Talents : afficher le coût en points", agent: "codex", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(240), claudeSession: null, status: "working", statusAt: ago(1), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
+  { id: "frostholm-shell", project: "frostholm", item: null, title: "Terminal", agent: "shell", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(30), claudeSession: null, status: "idle", statusAt: ago(30), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
+  { id: "sfx-forge", project: "frostholm", item: null, title: "Sons de la forge (ElevenLabs)", agent: "claude", cwd: "/Users/ada/code/frostholm", branch: null, created: ago(20), claudeSession: null, status: "working", statusAt: ago(2), message: null, parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
+  { id: "emb-1-claude", project: "ember", item: "EMB-1", title: "Le récit du troisième talisman", agent: "claude", cwd: "/Users/ada/code/ember", branch: null, created: ago(50), claudeSession: null, status: "waiting", statusAt: ago(12), message: "J'ai fini le premier jet du récit, tu veux le relire ?", parent: null, role: null, effort: null, workerEffort: null, model: null, parallel: null, delegated: [], workflow: false },
 ];
 
 const worktrees: Record<string, Worktree[]> = {
@@ -360,6 +360,7 @@ export const demoApi: Api = {
       workerEffort: null,
       parallel: null,
       delegated: [],
+      workflow: req.workflow ?? false,
     };
     sessions.push(s);
     if (it && ["inbox", "backlog", "todo"].includes(it.status)) it.status = "doing";
@@ -442,6 +443,7 @@ export const demoApi: Api = {
       workerEffort: null,
       parallel: null,
       delegated: [],
+      workflow: false,
     };
     sessions.push(s);
     return wait(s, 500);
@@ -470,6 +472,7 @@ export const demoApi: Api = {
       workerEffort: null,
       parallel: null,
       delegated: [],
+      workflow: false,
       model: null,
     };
     const at = sessions.findIndex((x) => x.id === s.id);

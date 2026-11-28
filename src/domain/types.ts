@@ -127,6 +127,8 @@ export interface Session {
   parallel: number | null;
   /** An orchestrator's: the items its agents were started on, in order. */
   delegated: string[];
+  /** A Claude session running its work as a Claude Code workflow: its own subagents, out of Studio's sight. */
+  workflow: boolean;
 }
 
 export interface StartRequest {
@@ -143,6 +145,8 @@ export interface StartRequest {
   model?: string;
   /** An effort the model takes; the agent's default without one. */
   effort?: Effort;
+  /** Claude only, with an item or a prompt: it runs the work as a workflow of its own subagents. */
+  workflow?: boolean;
 }
 
 export interface OrchestrateRequest {

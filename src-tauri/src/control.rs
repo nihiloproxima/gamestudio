@@ -302,6 +302,7 @@ fn dispatch(app: &AppHandle, req: Request) -> Result<Value, String> {
                 effort,
                 worker_effort: None,
                 parallel: None,
+                workflow: false,
             };
             let session = sessions::start(app, req)?;
             // Typed in a terminal: show it. Launched by an agent: leave the user's view alone.

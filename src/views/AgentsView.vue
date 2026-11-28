@@ -110,7 +110,8 @@ const AGENT_NAME = { claude: "Claude", codex: "Codex", opencode: "OpenCode", she
 const ROLE_NAME: Partial<Record<string, string>> = { orchestrator: "L'orchestrateur", review: "Le relecteur", qa: "Le testeur" };
 
 function agentName(s: Session) {
-  const name = (ROLE_NAME[s.role ?? ""] ?? AGENT_NAME[s.agent]) + (s.effort ? ` en effort ${s.effort}` : "");
+  const name =
+    (ROLE_NAME[s.role ?? ""] ?? AGENT_NAME[s.agent]) + (s.workflow ? " en workflow" : "") + (s.effort ? ` en effort ${s.effort}` : "");
   return s.role === "worker" ? `${name}, pour l'orchestrateur,` : name;
 }
 

@@ -27,6 +27,10 @@ const preset = ref<Preset | null>(savedPreset && PRESETS.some((p) => p.id === sa
 const branch = ref("");
 const path = ref(store.launch?.path ?? "");
 const prompt = ref("");
+/** Claude runs the work as a Claude Code workflow: its own subagents in parallel, inside its session. */
+const workflow = ref(localStorage.getItem("launch.workflow") === "1");
+/** A workflow is Claude's, splits work it was given, and has no place in a mission. */
+const canWorkflow = computed(() => agent.value === "claude" && !preset.value);
 const busy = ref(false);
 /** What the agent can run, as its CLI reports it; null keeps the agent's own model and effort. */
 const options = ref<AgentOptions | null>(null);
@@ -107,7 +111,9 @@ watch(agent, (a) => {
 });
 
 const promptPlaceholder = computed(() =>
-  item.value
+  canWorkflow.value && workflow.value && !item.value
+    ? "Le travail que Claude découpera entre ses sous-agents"
+    : item.value
     ? "Consigne en plus de la fiche (facultatif)"
     : preset.value === "groom"
       ? "En plus de la mission (facultatif) : où commencer, quoi laisser de côté"
@@ -124,6 +130,7 @@ onMounted(() => {
 const ready = computed(() => {
   if (!project.value?.present) return false;
   if (place.value === "worktree") return !!branch.value.trim();
+  if (canWorkflow.value && workflow.value && !item.value && !prompt.value.trim()) return false;
   if (place.value === "path") return !!path.value;
   return true;
 });
@@ -138,6 +145,7 @@ async function launch() {
   }
   localStorage.setItem(`launch.place.${store.projectId}`, place.value === "path" ? "main" : place.value);
   localStorage.setItem("launch.preset", !item.value ? (preset.value ?? "") : "");
+  if (canWorkflow.value) localStorage.setItem("launch.workflow", workflow.value ? "1" : "");
   await startSession({
     project: store.projectId,
     item: item.value?.id,
@@ -149,6 +157,7 @@ async function launch() {
     preset: !item.value ? preset.value : null,
     model: model.value ?? undefined,
     effort: effort.value ?? undefined,
+    workflow: canWorkflow.value && workflow.value,
   });
   busy.value = false;
 }
@@ -213,6 +222,17 @@ async function launch() {
             <button type="button" :class="{ on: !effort }" @click="effort = null">Par défaut</button>
             <button v-for="e in efforts" :key="e" type="button" :class="{ on: effort === e }" @click="effort = e">{{ e }}</button>
           </div>
+        </div>
+
+        <div v-if="canWorkflow" class="row">
+          <span class="label">Workflow</span>
+          <label class="toggle">
+            <input v-model="workflow" type="checkbox" />
+            <span>
+              Claude découpe le travail et le confie à ses propres sous-agents, en parallèle
+              <span class="muted small">Ils tournent dans sa session, sans terminal dans Studio, et consomment davantage.</span>
+            </span>
+          </label>
         </div>
 
         <div class="places">
@@ -304,6 +324,21 @@ header h2 {
 .row .label {
   width: 56px;
   margin: 0;
+}
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.toggle input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.toggle .small {
+  display: block;
 }
 .pick-item {
   display: flex;

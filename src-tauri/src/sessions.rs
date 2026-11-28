@@ -56,6 +56,10 @@ pub struct Session {
     /// their sessions are gone.
     #[serde(default)]
     pub delegated: Vec<String>,
+    /// A Claude session told to run its work as a Claude Code workflow: its own subagents, inside it, out of
+    /// Studio's sight.
+    #[serde(default)]
+    pub workflow: bool,
 }
 
 static RECORDS: Mutex<Vec<Session>> = Mutex::new(Vec::new());
@@ -219,6 +223,9 @@ pub struct StartRequest {
     /// Set by `orchestrate`: how many agents it may run at once.
     #[serde(skip)]
     pub parallel: Option<u32>,
+    /// Claude only, with work to do (an item or a prompt): it runs it as a workflow of its own subagents.
+    #[serde(default)]
+    pub workflow: bool,
 }
 
 /// Claude Code's effort levels, lowest first (`claude --effort`).
@@ -261,6 +268,13 @@ fn choice(
     }
     Ok((model.map(str::to_owned), Some(effort.to_owned())))
 }
+
+/// Added to the brief of a session started with "Workflow Claude": the user's own words in its first message are
+/// what lets Claude Code start a workflow.
+const WORKFLOW_PROMPT: &str = "Utilise un workflow Claude Code (orchestration multi-agents) pour mener ce travail : \
+découpe-le, confie les parties à des sous-agents qui avancent en parallèle, vérifie ce qu'ils rendent, puis fais la \
+synthèse. Des sous-agents qui modifient le code en même temps travaillent sur des fichiers distincts, ou chacun dans \
+son worktree.";
 
 /// What the "Configurer avec Claude" session is told; the procedure itself is `studio guide setup`.
 pub const SETUP_PROMPT: &str = "Configure ce projet dans Studio. Lance d'abord `studio guide setup` et suis-le pas à \
@@ -540,6 +554,16 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
         .clone()
         .or_else(|| lead.map(|_| "worker".to_string()))
         .or_else(|| preset.map(str::to_string));
+    if req.workflow && (req.agent != "claude" || preset.is_some() || lead.is_some()) {
+        return Err("Un workflow se lance avec Claude, sur un élément ou une consigne".into());
+    }
+    if req.workflow && item.is_none() && req.prompt.trim().is_empty() {
+        return Err("Un workflow a besoin de travail à découper : un élément ou une consigne".into());
+    }
+    let prompt = match req.workflow {
+        true => format!("{}\n\n{WORKFLOW_PROMPT}", req.prompt.trim()).trim_start().to_string(),
+        false => req.prompt.clone(),
+    };
     let (model, effort) = choice(&req.agent, req.model.as_deref(), req.effort.as_deref(), lead)?;
     // Fail before creating anything the command could not use.
     agent_command(&req.agent, role.as_deref(), model.as_deref(), effort.as_deref(), None, None)?;
@@ -577,7 +601,7 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
         (None, None) => if req.agent == "shell" { "Terminal".into() } else { format!("{} libre", req.agent) },
     };
 
-    let brief_file = match brief(&project, item.as_ref(), &req.prompt, role.as_deref() == Some("worker"), preset) {
+    let brief_file = match brief(&project, item.as_ref(), &prompt, role.as_deref() == Some("worker"), preset) {
         Some(text) if req.agent != "shell" => {
             let f = paths::studio_dir().join("briefs").join(format!("{id}.md"));
             paths::write_atomic(&f, &text)?;
@@ -613,6 +637,7 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
         worker_effort: req.worker_effort.clone(),
         parallel: req.parallel,
         delegated: Vec::new(),
+        workflow: req.workflow,
     };
     spawn(&session, command.as_deref())?;
     {
@@ -706,6 +731,7 @@ pub fn play(app: &AppHandle, project: &str, path: Option<&str>) -> Result<Sessio
             worker_effort: None,
             parallel: None,
             delegated: Vec::new(),
+            workflow: false,
         }
     });
     spawn(&session, Some(&command))?;
@@ -780,6 +806,7 @@ pub fn orchestrate(app: &AppHandle, req: OrchestrateRequest) -> Result<Session, 
         effort: Some(req.effort.unwrap_or_else(|| "xhigh".into())),
         worker_effort,
         parallel: Some(parallel),
+        workflow: false,
     };
     start(app, req)
 }
@@ -1034,6 +1061,7 @@ pub fn inspect(app: &AppHandle, target: &str, kind: &str, context: &str, effort:
         effort: effort.map(str::to_owned),
         worker_effort: None,
         parallel: None,
+        workflow: false,
     };
     let session = start(app, req)?;
     update(&session.id, |s| s.parent = Some(target.to_string()));
@@ -1187,6 +1215,7 @@ mod tests {
             worker_effort: worker_effort.map(str::to_owned),
             parallel: None,
             delegated: Vec::new(),
+            workflow: false,
         };
         let effort = |agent, asked, lead: Option<&Session>| choice(agent, None, asked, lead).map(|(_, e)| e);
         assert_eq!(effort("claude", None, None), Ok(None));
@@ -1222,6 +1251,7 @@ mod tests {
             worker_effort: None,
             parallel: None,
             delegated: Vec::new(),
+            workflow: false,
         };
         let mut lead = session("orch", None, "orchestrator", "working");
         lead.parallel = Some(2);

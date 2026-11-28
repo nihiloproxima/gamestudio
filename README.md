@@ -146,6 +146,11 @@ the code:
 Without a mission, a free prompt stays what it was: Claude in the main checkout, waiting for what you ask. From a
 terminal, the same missions are `studio start --preset groom` and `studio start --preset brainstorm`.
 
+With Claude, on a task or with a prompt, the "Workflow" box asks it to run the work as a Claude Code workflow: it
+splits it, hands the parts to its own subagents in parallel, checks what they return and sums up. Those subagents
+live inside its session, without a terminal of their own in Studio, and cost more; the session is marked
+"workflow". For work that should stay in sight, agent by agent, use the orchestration.
+
 ### Updates
 
 Releases are built by GitHub Actions. The installed app looks for a new one at startup and every six hours (through

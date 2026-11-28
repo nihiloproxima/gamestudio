@@ -159,6 +159,7 @@ pub async fn session_setup(app: AppHandle, project: String) -> Result<sessions::
             effort: None,
             worker_effort: None,
             parallel: None,
+            workflow: false,
         };
         sessions::start(&app, req)
     })

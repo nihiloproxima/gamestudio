@@ -79,7 +79,9 @@ UI copy is French (sentence case, plain verbs). Code, identifiers and comments a
   in Agents, `sessions::set_parallel`) is enforced by `studio start` (live workers, idle ones included, hold a place
   until stopped), and `studio wait` returns as soon as the user changes it. Its `delegated` items keep the card
   (`OrchestrationCard.vue`) showing what it took on after their workers are gone. Claude Code's own subagents or
-  workflows are not used for workers: they would run inside the orchestrator, out of Studio's sight. Orchestrator and workers run in `--permission-mode auto`.
+  workflows are not used for workers: they would run inside the orchestrator, out of Studio's sight. A Claude
+  session can opt into one instead ("Workflow" in the launch sheet, `workflow` on the session): `WORKFLOW_PROMPT`
+  in its brief is the user's explicit ask Claude Code needs to start a workflow; it takes an item or a prompt. Orchestrator and workers run in `--permission-mode auto`.
   An agent sends to or stops only its own children, and never types into a session waiting on the user. The Stop
   hook's `last_assistant_message` becomes the session's `message`; SessionStart only records the Claude session id
   (a mid-turn compaction no longer looks idle).

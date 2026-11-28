@@ -112,6 +112,7 @@ function landed(w: Worktree) {
         <StatusDot :status="s.status" />
         <AgentIcon :agent="s.agent" :size="13" />
         <span class="title">{{ s.item ? `${s.item} ${s.title}` : s.title }}</span>
+        <span v-if="s.workflow" class="effort" title="Ses sous-agents tournent dans sa session">workflow</span>
         <span v-if="s.effort" class="effort">{{ s.effort }}</span>
         <span class="when">{{ ago(s.statusAt, now) }}</span>
       </button>

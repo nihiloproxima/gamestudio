@@ -154,6 +154,11 @@ suivi, pas au code :
 Sans mission, une consigne libre reste ce qu'elle était : Claude dans le dépôt principal, qui attend ce que tu lui
 demandes. Depuis un terminal, les mêmes missions sont `studio start --preset groom` et `--preset brainstorm`.
 
+Avec Claude, sur une tâche ou avec une consigne, la case « Workflow » lui demande de mener le travail en workflow
+Claude Code : il le découpe, confie les parties à ses propres sous-agents en parallèle, vérifie ce qu'ils rendent et
+fait la synthèse. Ces sous-agents vivent dans sa session, sans terminal à eux dans Studio, et consomment davantage ;
+la session est marquée « workflow ». Pour un travail à suivre agent par agent, passe par l'orchestration.
+
 ### Mises à jour
 
 Les releases sont construites par GitHub Actions. L'app installée en cherche une nouvelle au démarrage puis toutes
