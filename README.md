@@ -22,8 +22,8 @@ worktrees and pull requests, and its assets if it has any: one project at a time
   or rests. Terminals live in tmux, so agents keep running when you quit the app.
 - **Orchestration.** Claude Opus picks from the roadmap what can move in parallel, hands it to agents in their own
   worktrees, reviews and merges their work on an integration branch, and opens one pull request.
-- **Assets.** When the project declares asset folders (a game's art and sounds, say), its images and sounds, newest
-  first, so what a background agent just generated shows up.
+- **Assets.** When the project declares asset folders (a game's art and sounds, say), its images, sounds and videos,
+  newest first, so what a background agent just generated shows up.
 - **GitHub.** The repo's pull requests, their checks and reviews, linked to the tasks they close.
 - **Data that travels with the project.** The tracker lives on a `studio` branch of the project's own repo, one
   Markdown file per item. Clone the project on another Mac, add it, and its roadmap is back.

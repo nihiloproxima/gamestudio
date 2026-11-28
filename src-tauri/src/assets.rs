@@ -1,5 +1,5 @@
-//! The media files of a project, from the asset folders it declares: what the game looks and sounds like, and what
-//! background agents just generated.
+//! The media files of a project, from the asset folders it declares: what the game looks and sounds like, its
+//! videos (trailers, promo cuts), and what background agents just generated.
 
 use serde::Serialize;
 use std::path::Path;
@@ -13,7 +13,7 @@ pub struct Asset {
     pub path: String,
     /// Relative to the repo.
     pub rel: String,
-    /// `image`, `audio`, `model`, `source` or `font`.
+    /// `image`, `audio`, `video`, `model`, `source` or `font`.
     pub kind: &'static str,
     pub size: u64,
     /// Milliseconds since the epoch.
@@ -28,6 +28,7 @@ fn kind_of(path: &Path) -> Option<&'static str> {
     Some(match ext.as_str() {
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "bmp" | "avif" => "image",
         "wav" | "ogg" | "mp3" | "flac" | "m4a" | "aac" => "audio",
+        "mp4" | "mov" | "m4v" | "webm" => "video",
         "glb" | "gltf" | "obj" | "fbx" | "blend" | "vox" => "model",
         "aseprite" | "ase" | "psd" | "kra" | "xcf" => "source",
         "ttf" | "otf" | "woff" | "woff2" => "font",
@@ -76,4 +77,18 @@ pub fn list(project_id: &str) -> Result<Vec<Asset>, String> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kind_of;
+    use std::path::Path;
+
+    #[test]
+    fn videos_are_their_own_kind() {
+        assert_eq!(kind_of(Path::new("out/shorts/03-convoy.mp4")), Some("video"));
+        assert_eq!(kind_of(Path::new("trailer.MOV")), Some("video"));
+        assert_eq!(kind_of(Path::new("sounds/hit.wav")), Some("audio"));
+        assert_eq!(kind_of(Path::new("notes.txt")), None);
+    }
 }

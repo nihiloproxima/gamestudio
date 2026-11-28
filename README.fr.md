@@ -27,7 +27,7 @@ fenêtre.
   chacun dans son worktree, relit et fusionne leur travail sur une branche d'intégration, et ouvre une seule pull
   request.
 - **Assets.** Quand le projet déclare des dossiers d'assets (les images et les sons d'un jeu, par exemple), ses
-  images et ses sons, les plus récents en tête : ce qu'un agent vient de générer apparaît.
+  images, ses sons et ses vidéos, les plus récents en tête : ce qu'un agent vient de générer apparaît.
 - **GitHub.** Les pull requests du dépôt, leur CI et leurs revues, reliées aux tâches qu'elles traitent.
 - **Le suivi voyage avec le projet.** Il vit sur une branche `studio` du dépôt du projet, un fichier Markdown par
   élément. On clone le projet sur un autre Mac, on l'ajoute, et sa roadmap revient.

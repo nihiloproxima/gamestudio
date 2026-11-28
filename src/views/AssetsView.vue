@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { Box, Copy, ExternalLink, FileImage, FolderOpen, Grid3x3, Images, Music, Pause, Play, RefreshCw, Search, Type } from "lucide-vue-next";
+import { Box, Copy, ExternalLink, FileImage, Film, FolderOpen, Grid3x3, Images, Music, Pause, Play, RefreshCw, Search, Type } from "lucide-vue-next";
 import PickMenu from "../components/PickMenu.vue";
 import type { Asset } from "../domain/types";
 import { fail, loadAssets, notify, now, project, store } from "../state/store";
@@ -8,11 +8,14 @@ import { api } from "../lib/api";
 import { bytes, since } from "../lib/format";
 import { copy } from "../lib/native";
 
-/** What the game looks and sounds like, newest first: generated art and sounds show up here as they land. */
+/** What the game looks and sounds like, and its videos, newest first: generated art and sounds show up here as they
+ * land. */
 onMounted(() => store.assets === null && loadAssets());
 watch(() => store.projectId, () => store.assets === null && loadAssets());
 
-type Filter = "all" | "image" | "audio" | "other";
+type Filter = "all" | "image" | "audio" | "video" | "other";
+/** Shown in their own grids; "Autres" lists what is left. */
+const VISUAL: Asset["kind"][] = ["image", "audio", "video"];
 const filter = ref<Filter>("all");
 const query = ref("");
 const ALL = "__all__";
@@ -43,7 +46,7 @@ const shown = computed(() => {
   const list = (store.assets ?? []).filter(
     (a) =>
       (filter.value === "all" ||
-        (filter.value === "other" ? a.kind !== "image" && a.kind !== "audio" : a.kind === filter.value)) &&
+        (filter.value === "other" ? !VISUAL.includes(a.kind) : a.kind === filter.value)) &&
       (folder.value === ALL || folderOf(a) === folder.value) &&
       (!q || a.rel.toLowerCase().includes(q)),
   );
@@ -52,11 +55,14 @@ const shown = computed(() => {
 watch([filter, folder, query, sort], () => (limit.value = 300));
 
 const images = computed(() => shown.value.filter((a) => a.kind === "image").slice(0, limit.value));
-const others = computed(() => shown.value.filter((a) => a.kind !== "image").slice(0, limit.value));
+const videos = computed(() => shown.value.filter((a) => a.kind === "video").slice(0, limit.value));
+const others = computed(() => shown.value.filter((a) => a.kind !== "image" && a.kind !== "video").slice(0, limit.value));
 const freshCount = computed(() => (store.assets ?? []).filter(isNew).length);
 
 const name = (a: Asset) => a.rel.split("/").pop() ?? a.rel;
-const KIND_ICON = { image: FileImage, audio: Music, model: Box, source: Grid3x3, font: Type };
+const KIND_ICON = { image: FileImage, audio: Music, video: Film, model: Box, source: Grid3x3, font: Type };
+/** The URL a video tile loads: `#t=` makes the first decoded frame a moment in, not a black frame. */
+const poster = (a: Asset) => `${api.assetUrl(a.path)}#t=0.5`;
 
 // One player for every sound, so starting one stops the last.
 const audio = new Audio();
@@ -97,6 +103,7 @@ function copyPath(a: Asset) {
         <button :class="{ on: filter === 'all' }" @click="filter = 'all'">Tout</button>
         <button :class="{ on: filter === 'image' }" @click="filter = 'image'"><Images />Images</button>
         <button :class="{ on: filter === 'audio' }" @click="filter = 'audio'"><Music />Sons</button>
+        <button :class="{ on: filter === 'video' }" @click="filter = 'video'"><Film />Vidéos</button>
         <button :class="{ on: filter === 'other' }" @click="filter = 'other'"><Box />Autres</button>
       </div>
       <PickMenu v-model="folder" :options="folders" filterable>
@@ -146,6 +153,25 @@ function copyPath(a: Asset) {
             </button>
           </div>
 
+          <div v-if="videos.length" class="grid videos">
+            <button
+              v-for="a in videos"
+              :key="a.path"
+              class="tile"
+              :class="{ on: selected?.path === a.path }"
+              :title="a.rel"
+              @click="selected = a"
+              @dblclick="open(a)"
+            >
+              <span class="thumb video">
+                <video :src="poster(a)" preload="metadata" muted playsinline />
+                <Play :size="18" class="badge" />
+              </span>
+              <span class="name">{{ name(a) }}</span>
+              <span v-if="isNew(a)" class="new">nouveau</span>
+            </button>
+          </div>
+
           <div v-if="others.length" class="files">
             <div
               v-for="a in others"
@@ -175,8 +201,9 @@ function copyPath(a: Asset) {
       </div>
 
       <aside v-if="selected" class="inspector">
-        <div class="preview" :class="{ pixel }">
+        <div class="preview" :class="{ pixel, video: selected.kind === 'video' }">
           <img v-if="selected.kind === 'image'" :src="api.assetUrl(selected.path)" :alt="name(selected)" />
+          <video v-else-if="selected.kind === 'video'" :key="selected.path" :src="api.assetUrl(selected.path)" controls autoplay playsinline />
           <button v-else-if="selected.kind === 'audio'" class="big-play" @click="play(selected)">
             <Pause v-if="playing === selected.path" :size="28" />
             <Play v-else :size="28" />
@@ -278,6 +305,36 @@ function copyPath(a: Asset) {
   max-height: 82%;
   min-width: 40%;
   object-fit: contain;
+}
+/* Videos: a plain dark frame (no checkerboard), the clip fitted whole, portrait or landscape. */
+.grid.videos {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  margin-top: 22px;
+}
+.grid.videos:first-child {
+  margin-top: 0;
+}
+.thumb.video,
+.preview.video {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  background: #11111b;
+}
+.thumb.video video,
+.preview.video video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.thumb.video .badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
 }
 .pixel img {
   image-rendering: pixelated;

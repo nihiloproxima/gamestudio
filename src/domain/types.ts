@@ -185,7 +185,7 @@ export interface PullRequest {
 export interface Asset {
   path: string;
   rel: string;
-  kind: "image" | "audio" | "model" | "source" | "font";
+  kind: "image" | "audio" | "video" | "model" | "source" | "font";
   size: number;
   /** Milliseconds since the epoch. */
   modified: number;
