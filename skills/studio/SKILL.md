@@ -73,8 +73,11 @@ studio wait fro-12-claude-2           # until it has reported
 studio report fro-12-claude-2         # its report
 ```
 
-Running one again replaces the last one of that kind. Fix what the report gets right, and say what you set aside and
-why.
+A review is led by that Claude and read by three read-only reviewers of its own (what breaks, how it is built, what
+the item asked), who challenge one another's findings before it settles the report. Running one again replaces the
+last one of that kind; stopping a session stops its review and QA agents too. Check each finding in the code, fix what
+holds, and say what you set aside and why. A finding marked `exception à` sets a repo rule aside on purpose: apply it
+to that code only and log it (`studio note <ID> "Décision : exception à … parce que …"`).
 
 ## Setting a project up
 

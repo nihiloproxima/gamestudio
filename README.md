@@ -115,16 +115,21 @@ worktree of its own, on a new `orchestration-…` branch, following `studio guid
 of planned tasks and bugs that touch separate parts of the project, and starts a Claude agent on each one with
 `studio start`, each in a worktree branched from its integration branch, at the effort it judges the task needs, or
 at the one you set for all of them. It waits on them with `studio wait`, reads
-their screen with `studio peek`, answers them with `studio send`, names what it works on with `studio title`, reviews and merges each branch as it lands,
+their screen with `studio peek`, answers them with `studio send`, names what it works on with `studio title`, reviews each branch as it lands (beyond a file or two, through Studio's
+review: three read-only reviewers, on what breaks, how it is built and what the task asked, who challenge one another
+before one settles), merges it,
 resolves the conflicts, runs the project's checks after every merge, then pushes its branch and opens a pull request
 whose title names every task. It never pushes to the base branch.
 
 Everyone runs unattended, in Claude's auto mode. Agents started by the orchestrator get rules on top of their task
-(decide and log it, commit without pushing, end with a note and `review`), and stay out of your way: one finishing
+(decide and log it, commit without pushing, end with a note and `review`); when more than one way to build a task
+is reasonable, three planners argue it (reuse what exists, change the least, hold against edge cases) before the agent
+picks one and logs it. They stay out of your way: one finishing
 its turn waits on the orchestrator, not on you. Only a permission Claude will not grant itself turns an agent amber,
 and only you can answer it: an agent drives only the agents it launched, and never answers a permission. Anything
 that needs your decision (an idea, a vague task, a design call) is left aside with a note. Merged tasks stay in
-review until you have tried them.
+review until you have tried them. A Claude agent you start on a task yourself holds the same debate, then shows you
+the approach it picked and the ones it set aside before writing code.
 
 You choose how many agents it runs at once (1 to 8), and can change it while it runs, from its card in the agents
 view: `studio start` holds it to the limit, and `studio wait` tells it as soon as you change it. The card lists every

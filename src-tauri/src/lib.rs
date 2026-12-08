@@ -11,6 +11,7 @@ mod plan;
 mod pty;
 mod sessions;
 mod store;
+mod subagents;
 mod sync;
 mod tmux;
 mod update;

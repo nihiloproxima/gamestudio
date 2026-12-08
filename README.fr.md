@@ -123,16 +123,21 @@ un autre) dans un worktree à lui, sur une nouvelle branche `orchestration-…`,
 prévoit des vagues de tâches et de bugs prévus qui touchent des parties distinctes du projet, et lance un agent Claude
 sur chacun avec `studio start`, chacun dans un worktree parti de sa branche d'intégration, avec l'effort qu'il juge
 nécessaire, ou celui que tu as fixé pour tous. Il les attend avec
-`studio wait`, lit leur écran avec `studio peek`, leur répond avec `studio send`, nomme son sujet avec `studio title`, relit et fusionne chaque branche
-dès qu'elle est prête, résout les conflits, lance les vérifications du projet après chaque fusion, puis publie sa
+`studio wait`, lit leur écran avec `studio peek`, leur répond avec `studio send`, nomme son sujet avec `studio title`, relit chaque branche
+dès qu'elle est prête (au-delà d'un fichier ou deux, par la revue de Studio : trois relecteurs en lecture seule, sur
+ce qui casse, la construction et ce que demandait la tâche, qui se contredisent avant qu'un seul tranche), la fusionne, résout les conflits, lance les vérifications du projet après chaque fusion, puis publie sa
 branche et ouvre une pull request dont le titre cite chaque tâche. Il ne pousse jamais sur la branche de base.
 
 Tout tourne sans surveillance, dans le mode auto de Claude. Les agents de l'orchestrateur reçoivent des règles en
-plus de leur tâche (trancher et le noter, commiter sans pousser, finir par une note et `review`) et ne te dérangent
-pas : celui qui finit son tour attend l'orchestrateur, pas toi. Seule une permission que Claude refuse de s'accorder
+plus de leur tâche (trancher et le noter, commiter sans pousser, finir par une note et `review`) ; quand plus d'une
+façon de faire est raisonnable, trois planificateurs la débattent (réutiliser l'existant, changer le moins possible,
+tenir face aux cas limites) avant que l'agent choisisse et note son choix. Ces agents ne te dérangent pas : celui
+qui finit son tour attend l'orchestrateur, pas toi. Seule une permission que Claude refuse de s'accorder
 fait passer un agent en ambre, et toi seul peux y répondre : un agent ne pilote que ceux qu'il a lancés, et ne répond
 jamais à une permission. Ce qui demande ta décision (une idée, une tâche floue, un choix de design) est laissé de
-côté avec une note. Les tâches fusionnées restent en revue jusqu'à ce que tu les aies essayées.
+côté avec une note. Les tâches fusionnées restent en revue jusqu'à ce que tu les aies essayées. Un agent Claude que
+tu lances toi-même sur une tâche fait le même débat, puis te présente l'approche retenue et celles écartées avant
+d'écrire le code.
 
 Tu choisis combien d'agents il fait tourner à la fois (de 1 à 8), et tu peux le changer pendant qu'il tourne, depuis
 sa carte dans la vue des agents : `studio start` l'y tient, et `studio wait` le prévient dès que tu changes la limite.

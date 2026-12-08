@@ -81,13 +81,29 @@ UI copy is French (sentence case, plain verbs). Code, identifiers and comments a
   (`OrchestrationCard.vue`) showing what it took on after their workers are gone. Claude Code's own subagents or
   workflows are not used for workers: they would run inside the orchestrator, out of Studio's sight. A Claude
   session can opt into one instead ("Workflow" in the launch sheet, `workflow` on the session): `WORKFLOW_PROMPT`
-  in its brief is the user's explicit ask Claude Code needs to start a workflow; it takes an item or a prompt. Orchestrator and workers run in `--permission-mode auto`.
+  in its brief is the user's explicit ask Claude Code needs to start a workflow; it takes an item or a prompt.
+  Read-only subagents inside a session Studio follows, to review or to argue an approach, are fine (**Subagents**,
+  below): they decide nothing and change nothing. Orchestrator and workers run in `--permission-mode auto`.
   An agent sends to or stops only its own children, and never types into a session waiting on the user. The Stop
-  hook's `last_assistant_message` becomes the session's `message`; SessionStart only records the Claude session id
+  hook's `last_assistant_message` becomes the session's `message`, except when its `background_tasks` lists
+  subagents still running (the turn resumes when they report); SessionStart only records the Claude session id
   (a mid-turn compaction no longer looks idle).
+- **Subagents** (`subagents.rs`, prompts in `src-tauri/src/agents/*.md`): Claude sessions get read-only helpers by
+  `claude --agents`, from `~/.studio/briefs/<id>.agents.json` (rewritten at every launch and resume, removed with the
+  session like its brief). Tools Read, Grep, Glob, Bash; models fixed in their definition (opus, sonnet for
+  `studio-review-spec`), never the session's own, and no per-role setting. A review session gets
+  `studio-review-bugs`, `-design`, `-spec`; any other Claude session on an item gets `studio-planner`, which its brief
+  (`PLAN_DEBATE`) starts three times (reuse, minimal, robust) when more than one way is reasonable: the user's session
+  presents the choice and waits for a go, a worker logs it with `studio note` and goes on. Codex and OpenCode get none
+  and their briefs do not mention them.
 - **Review and QA** (`sessions::inspect`, `studio review [--qa]`, "Relire" / "Tester" on a session): a Claude
   session with role `review` or `qa` in the reviewed session's directory, `parent` = that session, in auto mode with
-  the edit tools and git / `gh pr` writes denied (`READ_ONLY_DENIED`); a new one replaces the last of its kind. Its
+  the edit tools and git / `gh pr` writes denied (`READ_ONLY_DENIED`); a new one replaces the last of its kind, and
+  stopping a session stops its review and QA agents. A review leads three reviewers (`REVIEW_RULES`): all three at
+  once with no opinion of its own, then each challenges the other two's findings (skipped for a few lines), then it
+  keeps what another confirmed or what nobody refuted and it checked itself. The design reviewer may recommend an
+  exception to a repo rule that made the code worse (never one a tool enforces, nor safety or process rules); the
+  reviewed agent applies it to that code only and logs it with `studio note`. Its
   Stop hook's `last_assistant_message` is kept whole in `~/.studio/reports/<id>.md` (`studio report`), and
   "Transmettre" (`sessions::hand_over`) tells the reviewed agent where to read it. The base it diffs against is the
   orchestrator's branch for a worker, else the project's base.

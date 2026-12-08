@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{game, models, paths, store, tmux, worktrees};
+use crate::{game, models, paths, store, subagents, tmux, worktrees};
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -292,6 +292,31 @@ répondra à tes questions, et c'est lui qui relira et fusionnera ton travail.\n
 - Pour finir : `studio note {id} \"…\"` résume ce qui est fait et comment le vérifier, puis `studio status {id} review`.\n\
 - Bloqué pour de bon : explique pourquoi dans une note et arrête-toi sans passer en review.\n";
 
+/// Told to a Claude session on an item, which has `studio-planner` (`subagents.rs`): when the way to build it is not
+/// obvious, three stances argue it out before any code. What follows the choice depends on who validates it.
+const PLAN_DEBATE: &str = "\nConcevoir, par le débat. Quand plus d'une façon de faire est raisonnable, ne t'arrête pas \
+à la première qui te vient :\n\
+- Lance trois `studio-planner` dans un seul message, un par parti pris : `reuse` (la manière du code, avec ce qui \
+existe), `minimal` (le plus petit changement qui répond à la fiche), `robust` (celle qui tient face aux cas limites, \
+aux données existantes et aux erreurs). Donne à chacun la fiche, ce qui la rend faite telle que tu la comprends et ce \
+que ton exploration a trouvé, avec ses `fichier:ligne`, sans ta préférence : un planificateur à qui on tend une \
+réponse la renvoie.\n\
+- Envoie à chacun les deux autres propositions, mot pour mot, pour qu'il les contredise et donne sa position finale. \
+Reprends le même planificateur quand tu peux, puisqu'il garde ce qu'il a lu ; sinon relance-le.\n\
+- Choisis l'approche qui répond à la fiche avec le moins de code à écrire et à maintenir : elle réutilise ce qui \
+existe au lieu de le copier, range chaque chose là où le code irait la chercher, n'ajoute rien dont la fiche n'a pas \
+besoin. Vérifie dans le code ce sur quoi ton choix repose. Une approche amendée là où une autre avait raison, plutôt \
+qu'un mélange des trois.\n\
+Un changement dont la façon va de soi saute cette étape.\n";
+
+/// After the debate, a session the user follows waits for their go.
+const PLAN_ATTENDED: &str = "- Avant d'écrire le code, présente-moi l'approche retenue et celles écartées, chacune avec \
+la raison en une ligne, en quelques lignes, et attends mon accord.\n";
+
+/// After the debate, an orchestrator's agent decides alone and leaves the trace.
+const PLAN_UNATTENDED: &str = "- Personne ne valide : consigne ton choix (`studio note {id} \"Décision : <l'approche> ; \
+écartées : <les autres, et pourquoi>\"`) et continue.\n";
+
 /// Told to a free session that grooms the roadmap: organize with `studio`, without writing code.
 const GROOM_RULES: &str = "---\nTu tries et organises la roadmap de {name} : clarifier, regrouper, prioriser — sans \
 écrire de code.\n\
@@ -316,17 +341,51 @@ risquent de casser.\n\
 - Les arbitrages reviennent à l'utilisateur : pose-les franchement, propose, ne décide pas à sa place.\n\
 - Termine par un bilan : les pistes proposées, celle que tu recommandes et pourquoi.\n";
 
-/// Told to a review agent: look at a branch's work, report, change nothing.
+/// Told to a review agent, which leads three reviewers (`subagents.rs`): they read, challenge one another's findings,
+/// and it settles the report. `{ask}` says where what was asked lives, `{note}` how the reviewed agent records an
+/// exception to a repo rule.
 const REVIEW_RULES: &str = "---\nTu relis ce travail sans le modifier : tu ne peux ni éditer de fichier ni écrire dans \
-git, et tu n'en as pas besoin.\n\
-- Lis le diff : `git diff {base}...HEAD`, plus ce qui n'est pas commité (`git status`, `git diff`). Lis autour ce qu'il \
-faut pour juger, et les règles du dépôt (CLAUDE.md, AGENTS.md…).\n\
-- Cherche ce qui est faux : bugs, cas oubliés, régressions, ce qui contredit la consigne ou les règles du dépôt, \
-tests manquants là où ils comptent. Lance les tests et le build s'ils sont rapides.\n\
-- Ne signale que ce que tu as vérifié. Pour chaque point : le fichier et la ligne, ce qui se passe, pourquoi c'est \
-faux, la correction que tu proposes. Les détails de style seulement s'ils gênent vraiment.\n\
-- Ton dernier message est ton rapport, transmis tel quel à l'agent qui a fait le travail : les points du plus grave \
-au moins grave, puis ton verdict (prêt à fusionner, ou pas encore et pourquoi). Rien d'autre après.\n";
+git, et tu n'en as pas besoin. Ton rapport va à l'agent qui l'a écrit, qui vérifiera chaque remarque avant d'y donner \
+suite.\n\n\
+Tu mènes cette revue et tu la tranches ; trois relecteurs, tes sous-agents, font la lecture, chacun sous un seul angle \
+et avec son propre contexte : un relecteur qui cherche tout n'approfondit rien, et celui qui n'a pas soulevé une \
+remarque est le mieux placé pour l'éprouver.\n\
+1. Lis toi-même le changement, assez pour en connaître la taille et la forme : `git diff {base}...HEAD`, plus ce qui \
+n'est pas commité (`git status`, `git diff`).\n\
+2. Lance les trois en même temps, dans un seul message. Donne à chacun la base ({base}), {ask} et le contexte \
+ci-dessus tels quels, sans aucun avis à toi sur le code : un relecteur à qui on tend une hypothèse la renvoie \
+confirmée.\n   \
+- `studio-review-bugs` : ce qui casse (logique, cas limites, erreurs avalées, concurrence, perte de données, sécurité \
+aux frontières de confiance).\n   \
+- `studio-review-design` : comment c'est construit (types, constantes et helpers copiés au lieu d'être réutilisés, \
+code mal rangé, complexité inutile, règles du dépôt qui ont dégradé le code).\n   \
+- `studio-review-spec` : ce qui était demandé. Il juge contre la fiche et ses notes de décision, lance les tests et le \
+build, et relève le hors périmètre.\n\
+3. Fais-les se contredire : envoie à chacun les remarques des deux autres, mot pour mot, pour qu'il confirme, réfute \
+ou renote chacune depuis son angle. Reprends le même relecteur quand tu peux, puisqu'il garde ce qu'il a lu ; sinon \
+relance-le. Un changement de quelques lignes saute ce second tour : vérifie alors les remarques toi-même.\n\
+4. Tranche. Une remarque entre dans le rapport si un autre relecteur l'a confirmée, ou si personne ne l'a réfutée et \
+que tu as vérifié son cas toi-même dans le code. Une remarque réfutée est écartée. Là où deux relecteurs restent en \
+désaccord, lis le code et décide ; ce que tu ne peux pas décider entre comme une question qui donne les deux \
+positions. La gravité (`blocker`, `major`, `minor`, `nit`) est la tienne.\n\n\
+Chaque remarque nomme le cas concret où ça casse, ou les deux endroits qui disent maintenant la même chose : une \
+fausse alerte coûte un tour à l'agent et fait écarter plus facilement les vraies. Laisse de côté le style, sauf s'il \
+cache un défaut, et le code que le travail n'a pas touché, sauf s'il le casse ou le copie.\n\n\
+Les règles du dépôt (CLAUDE.md, AGENTS.md) disent comment le code doit être écrit, et l'agent les a suivies à la \
+lettre ; la revue juge le résultat. Là où une règle a dégradé ce travail (un type copié parce qu'une règle déconseille \
+de l'importer d'un autre module), la remarque tient. Préfère la correction qui garde l'intention de la règle ; à \
+défaut, la remarque recommande l'exception, marquée `exception à : <la règle>`, la règle citée avec son \
+`fichier:ligne`. Jamais d'exception pour une règle qu'un outil fait respecter (linter, typecheck, CI) ni pour les \
+règles de sécurité et de procédure (secrets, permissions, migrations, fichiers générés, ce qui peut être commité ou \
+poussé) : la correction reste dans la règle, et le rapport dit que la règle mérite un regard.\n\n\
+Ton dernier message est ton rapport, transmis tel quel à l'agent qui a fait le travail. Rien d'autre après :\n\
+- les remarques, de la plus grave à la moins grave, chacune avec sa gravité : `fichier:ligne`, ce qui ne va pas, le \
+cas concret, la correction proposée ;\n\
+- les exceptions aux règles du dépôt, s'il y en a : chacune avec sa règle citée, et le rappel que l'agent l'applique \
+à ce code seulement et la consigne{note} ;\n\
+- en quelques lignes, ce qui a été vérifié et trouvé sain, et chaque remarque écartée avec la raison en une ligne ;\n\
+- ton verdict : prêt à fusionner, ou pas encore et pourquoi.\n\
+Aucune remarque est un résultat valable : dis-le plutôt que de gonfler la liste.\n";
 
 /// Told to a QA agent: run the work and check it behaves, change nothing.
 const QA_RULES: &str = "---\nTu testes ce travail sans le modifier : tu ne peux ni éditer de fichier ni écrire \
@@ -355,6 +414,7 @@ fn inspects(role: Option<&str>) -> bool {
 fn brief(
     project: &store::Project,
     item: Option<&store::Item>,
+    agent: &str,
     prompt: &str,
     worker: bool,
     preset: Option<&str>,
@@ -387,6 +447,11 @@ fn brief(
         None if preset == Some("groom") => text += &GROOM_RULES.replace("{name}", &project.meta.name),
         None if preset == Some("brainstorm") => text += &BRAINSTORM_RULES.replace("{name}", &project.meta.name),
         None => {}
+    }
+    // Only Claude has the planner to debate with.
+    if let (Some(item), true) = (item, agent == "claude") {
+        text += PLAN_DEBATE;
+        text += &if worker { PLAN_UNATTENDED } else { PLAN_ATTENDED }.replace("{id}", &item.id);
     }
     (!text.trim().is_empty()).then_some(text)
 }
@@ -445,13 +510,22 @@ fn agent_command(
     model: Option<&str>,
     effort: Option<&str>,
     brief_file: Option<&Path>,
+    agents_file: Option<&Path>,
     resume: Option<&Session>,
 ) -> Result<Option<String>, String> {
     let exe = studio_link();
     let brief_arg = brief_file.map(|f| format!(" \"$(cat {})\"", paths::shell_quote(&f.display().to_string()))).unwrap_or_default();
     let run = match agent {
         "claude" => {
-            let settings = format!("--settings {}{}", paths::shell_quote(&hooks_file().display().to_string()), claude_flags(role, model, effort));
+            // Read by the shell, like the brief, to keep tmux's command line short.
+            let agents = agents_file
+                .map(|f| format!(" --agents \"$(cat {})\"", paths::shell_quote(&f.display().to_string())))
+                .unwrap_or_default();
+            let settings = format!(
+                "--settings {}{}{agents}",
+                paths::shell_quote(&hooks_file().display().to_string()),
+                claude_flags(role, model, effort)
+            );
             match resume {
                 Some(Session { claude_session: Some(id), .. }) => format!("claude {settings} --resume {}", paths::shell_quote(id)),
                 Some(_) => format!("claude {settings} --continue"),
@@ -566,7 +640,7 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
     };
     let (model, effort) = choice(&req.agent, req.model.as_deref(), req.effort.as_deref(), lead)?;
     // Fail before creating anything the command could not use.
-    agent_command(&req.agent, role.as_deref(), model.as_deref(), effort.as_deref(), None, None)?;
+    agent_command(&req.agent, role.as_deref(), model.as_deref(), effort.as_deref(), None, None, None)?;
 
     let (cwd, branch) = match req.place.as_str() {
         "main" => (worktrees::repo_path(&project)?, None),
@@ -601,15 +675,24 @@ pub fn start(app: &AppHandle, req: StartRequest) -> Result<Session, String> {
         (None, None) => if req.agent == "shell" { "Terminal".into() } else { format!("{} libre", req.agent) },
     };
 
-    let brief_file = match brief(&project, item.as_ref(), &prompt, role.as_deref() == Some("worker"), preset) {
+    let brief_file = match brief(&project, item.as_ref(), &req.agent, &prompt, role.as_deref() == Some("worker"), preset) {
         Some(text) if req.agent != "shell" => {
-            let f = paths::studio_dir().join("briefs").join(format!("{id}.md"));
+            let f = brief_path(&id);
             paths::write_atomic(&f, &text)?;
             Some(f)
         }
         _ => None,
     };
-    let mut command = agent_command(&req.agent, role.as_deref(), model.as_deref(), effort.as_deref(), brief_file.as_deref(), None)?;
+    let agents_file = subagents::write(&id, &req.agent, role.as_deref(), item.is_some())?;
+    let mut command = agent_command(
+        &req.agent,
+        role.as_deref(),
+        model.as_deref(),
+        effort.as_deref(),
+        brief_file.as_deref(),
+        agents_file.as_deref(),
+        None,
+    )?;
     let fresh_worktree = req.place == "worktree" && !project.meta.setup.trim().is_empty();
     if let (true, Some(c)) = (fresh_worktree, &command) {
         command = Some(format!("{} && {c}", project.meta.setup.trim()));
@@ -678,7 +761,16 @@ pub fn resume(app: &AppHandle, id: &str) -> Result<Session, String> {
     if !Path::new(&session.cwd).is_dir() {
         return Err(format!("{} n'existe plus", session.cwd));
     }
-    let command = agent_command(&session.agent, session.role.as_deref(), session.model.as_deref(), session.effort.as_deref(), None, Some(&session))?;
+    let agents_file = subagents::write(&session.id, &session.agent, session.role.as_deref(), session.item.is_some())?;
+    let command = agent_command(
+        &session.agent,
+        session.role.as_deref(),
+        session.model.as_deref(),
+        session.effort.as_deref(),
+        None,
+        agents_file.as_deref(),
+        Some(&session),
+    )?;
     spawn(&session, command.as_deref())?;
     // A resumed agent waits at its prompt for what to do next.
     update(id, |s| {
@@ -890,8 +982,13 @@ pub fn peek(id: &str, lines: usize) -> Result<String, String> {
     tmux::capture(id, lines.clamp(1, 2000))
 }
 
-/// Ends a session: its processes get SIGHUP and the record goes.
+/// Ends a session: its processes get SIGHUP and the record goes, with the files written for it. Its review and QA
+/// agents go with it: the work they look at has nobody left to hand their report to, and the orchestrator that stops
+/// a worker could not stop them itself (their parent is the worker).
 pub fn stop(app: &AppHandle, id: &str) -> Result<(), String> {
+    for inspector in list().into_iter().filter(|s| s.parent.as_deref() == Some(id) && inspects(s.role.as_deref())) {
+        stop(app, &inspector.id)?;
+    }
     if tmux::has_session(id) {
         tmux::kill_session(id)?;
     }
@@ -899,7 +996,9 @@ pub fn stop(app: &AppHandle, id: &str) -> Result<(), String> {
     records.retain(|s| s.id != id);
     save(&records);
     drop(records);
-    let _ = std::fs::remove_file(report_file(id));
+    for f in [report_file(id), brief_path(id), subagents::file(id)] {
+        let _ = std::fs::remove_file(f);
+    }
     changed(app);
     Ok(())
 }
@@ -921,6 +1020,10 @@ pub fn hook(app: &AppHandle, id: &str, event: &str, payload: &Value) {
     let status = match event {
         "prompt" | "tool" => "working",
         "notification" => "waiting",
+        // A turn that ends while subagents still run in the background is not the end of the work: the session
+        // resumes when they report (a review's lead waiting on its reviewers, an agent on its planners). Its last
+        // message is no report yet.
+        "stop" if waits_on_subagents(payload) => return,
         "stop" | "codex" => "idle",
         "opencode" => match text("status").as_deref() {
             Some("working") => "working",
@@ -982,8 +1085,22 @@ pub fn hook(app: &AppHandle, id: &str, event: &str, payload: &Value) {
     }
 }
 
+fn brief_path(id: &str) -> PathBuf {
+    paths::studio_dir().join("briefs").join(format!("{id}.md"))
+}
+
 fn report_file(id: &str) -> PathBuf {
     paths::studio_dir().join("reports").join(format!("{id}.md"))
+}
+
+/// Whether Claude's Stop payload lists subagents still running. Other background tasks (a dev server started with
+/// Bash) may run for good: they do not keep a session working.
+fn waits_on_subagents(payload: &Value) -> bool {
+    payload.get("background_tasks").and_then(Value::as_array).is_some_and(|tasks| {
+        tasks.iter().any(|t| {
+            t.get("type").and_then(Value::as_str) == Some("subagent") && t.get("status").and_then(Value::as_str) == Some("running")
+        })
+    })
 }
 
 /// A review or QA agent's last report.
@@ -1043,7 +1160,16 @@ pub fn inspect(app: &AppHandle, target: &str, kind: &str, context: &str, effort:
         "" => String::new(),
         cmd => format!(" (`{cmd}`)"),
     };
-    prompt += &rules.replace("{base}", &base).replace("{run}", &run);
+    // What was asked lives in the item and its decision notes; the reviewed agent records there any exception to a
+    // repo rule the review recommends.
+    let (ask, note) = match &worker.item {
+        Some(i) => (
+            format!("l'id de l'élément ({i} : `studio item {i}` donne sa fiche et ses notes de décision)"),
+            format!(" (`studio note {i} \"Décision : exception à … parce que …\"`)"),
+        ),
+        None => ("ce qui était demandé, tel que le dit le contexte ci-dessus".into(), " dans son récapitulatif".into()),
+    };
+    prompt += &rules.replace("{base}", &base).replace("{run}", &run).replace("{ask}", &ask).replace("{note}", &note);
 
     let req = StartRequest {
         project: worker.project.clone(),
@@ -1141,24 +1267,104 @@ mod tests {
     #[test]
     fn workers_get_the_unattended_rules() {
         let (project, item) = fixtures();
-        let worker = brief(&project, Some(&item), "Seulement le torse.", true, None).unwrap();
+        let worker = brief(&project, Some(&item), "claude", "Seulement le torse.", true, None).unwrap();
         assert!(worker.contains("Fait quand le torse se porte.\n\nSeulement le torse."));
         assert!(worker.contains("`studio status FRO-1 review`"));
         assert!(worker.contains("Ne pousse pas"));
-        let attended = brief(&project, Some(&item), "", false, None).unwrap();
+        let attended = brief(&project, Some(&item), "claude", "", false, None).unwrap();
         assert!(attended.contains("`done` une fois vérifié"));
         assert!(!attended.contains("sans surveillance"));
-        assert!(brief(&project, None, " ", false, None).is_none());
+        assert!(brief(&project, None, "claude", " ", false, None).is_none());
+    }
+
+    #[test]
+    fn claude_debates_the_approach_before_coding() {
+        let (project, item) = fixtures();
+        let attended = brief(&project, Some(&item), "claude", "", false, None).unwrap();
+        assert!(attended.contains("trois `studio-planner`") && attended.contains("`reuse`") && attended.contains("`robust`"));
+        assert!(attended.contains("saute cette étape"));
+        assert!(attended.contains("attends mon accord") && !attended.contains("Personne ne valide"));
+        let worker = brief(&project, Some(&item), "claude", "", true, None).unwrap();
+        assert!(worker.contains("Personne ne valide : consigne ton choix (`studio note FRO-1 \"Décision : "));
+        assert!(!worker.contains("attends mon accord"));
+        // Codex and OpenCode have no subagents: their briefs do not mention any.
+        for agent in ["codex", "opencode"] {
+            for worker in [false, true] {
+                assert!(!brief(&project, Some(&item), agent, "", worker, None).unwrap().contains("studio-planner"));
+            }
+        }
+        // Without an item, nothing to plan.
+        assert!(!brief(&project, None, "claude", "", false, Some("groom")).unwrap().contains("studio-planner"));
+    }
+
+    #[test]
+    fn the_review_lead_runs_three_reviewers_then_settles() {
+        for name in ["`studio-review-bugs`", "`studio-review-design`", "`studio-review-spec`"] {
+            assert!(REVIEW_RULES.contains(name));
+        }
+        assert!(REVIEW_RULES.contains("sans aucun avis à toi"));
+        assert!(REVIEW_RULES.contains("si un autre relecteur l'a confirmée, ou si personne ne l'a réfutée"));
+        assert!(REVIEW_RULES.contains("Un changement de quelques lignes saute ce second tour"));
+        assert!(REVIEW_RULES.contains("`exception à : <la règle>`") && REVIEW_RULES.contains("Jamais d'exception"));
+        assert!(REVIEW_RULES.contains("remarque écartée avec la raison en une ligne"));
+        assert!(REVIEW_RULES.contains("{base}") && REVIEW_RULES.contains("{ask}") && REVIEW_RULES.contains("{note}"));
+        // Sub-bullets keep their indent through the line continuations.
+        assert!(REVIEW_RULES.contains("confirmée.\n   - `studio-review-bugs`"));
+    }
+
+    #[test]
+    fn claude_alone_gets_its_subagents_flag() {
+        let file = Path::new("/tmp/fro-1-claude.agents.json");
+        let claude = agent_command("claude", Some("worker"), None, None, None, Some(file), None).unwrap().unwrap();
+        assert!(claude.contains(" --permission-mode auto --agents \"$(cat '/tmp/fro-1-claude.agents.json')\""));
+        // Passed again on resume: the subagents belong to the session, not to its first turn.
+        let session = Session {
+            id: "fro-1-claude".into(),
+            project: "frostholm".into(),
+            item: Some("FRO-1".into()),
+            title: String::new(),
+            agent: "claude".into(),
+            cwd: "/tmp".into(),
+            branch: None,
+            created: String::new(),
+            claude_session: Some("abc".into()),
+            status: "offline".into(),
+            status_at: String::new(),
+            message: None,
+            parent: None,
+            role: None,
+            model: None,
+            effort: None,
+            worker_effort: None,
+            parallel: None,
+            delegated: Vec::new(),
+            workflow: false,
+        };
+        let resumed = agent_command("claude", None, None, None, None, Some(file), Some(&session)).unwrap().unwrap();
+        assert!(resumed.contains("--agents") && resumed.contains("--resume 'abc'"));
+        assert!(!agent_command("claude", None, None, None, None, None, None).unwrap().unwrap().contains("--agents"));
+    }
+
+    #[test]
+    fn a_turn_waiting_on_its_subagents_is_not_over() {
+        let running = serde_json::json!({ "background_tasks": [{ "id": "a1", "type": "subagent", "status": "running" }] });
+        assert!(waits_on_subagents(&running));
+        let done = serde_json::json!({ "background_tasks": [{ "id": "a1", "type": "subagent", "status": "completed" }] });
+        assert!(!waits_on_subagents(&done));
+        let server = serde_json::json!({ "background_tasks": [{ "id": "b1", "type": "bash", "status": "running" }] });
+        assert!(!waits_on_subagents(&server));
+        assert!(!waits_on_subagents(&serde_json::json!({ "background_tasks": [] })));
+        assert!(!waits_on_subagents(&Value::Null));
     }
 
     #[test]
     fn free_sessions_get_a_mission() {
         let (project, _) = fixtures();
-        let groom = brief(&project, None, "", false, Some("groom")).unwrap();
+        let groom = brief(&project, None, "claude", "", false, Some("groom")).unwrap();
         assert!(groom.contains("roadmap de Frostholm"));
         assert!(groom.contains("`studio items --all`"));
         assert!(groom.contains("sans écrire de code"));
-        let brainstorm = brief(&project, None, "Le combat.", false, Some("brainstorm")).unwrap();
+        let brainstorm = brief(&project, None, "claude", "Le combat.", false, Some("brainstorm")).unwrap();
         assert!(brainstorm.contains("Le combat.\n\n---\n"));
         assert!(brainstorm.contains("`studio idea"));
         assert!(brainstorm.contains("ne décide pas à sa place"));
@@ -1171,7 +1377,7 @@ mod tests {
         assert!(flags.contains("'Bash(git commit:*)'") && flags.contains("'Bash(gh pr merge:*)'"));
         assert!(claude_flags(Some("qa"), None, None).contains("--disallowedTools"));
         assert!(!claude_flags(Some("worker"), None, None).contains("--disallowedTools"));
-        assert!(REVIEW_RULES.contains("{base}") && QA_RULES.contains("{run}"));
+        assert!(QA_RULES.contains("{run}"));
     }
 
     #[test]
@@ -1272,6 +1478,7 @@ mod tests {
 
     #[test]
     fn a_model_takes_its_own_efforts() {
+        assert_eq!(choice("claude", Some("fable"), Some("max"), None), Ok((Some("fable".into()), Some("max".into()))));
         assert_eq!(choice("claude", Some("opus"), Some("max"), None), Ok((Some("opus".into()), Some("max".into()))));
         assert_eq!(choice("claude", Some("haiku"), None, None), Ok((Some("haiku".into()), None)));
         assert!(choice("claude", Some("gpt-9"), None, None).is_err());
@@ -1281,12 +1488,12 @@ mod tests {
 
     #[test]
     fn opencode_takes_its_effort_as_the_model_variant() {
-        let command = agent_command("opencode", Some("worker"), Some("opencode-go/minimax-m3.1-flash"), Some("high"), None, None)
+        let command = agent_command("opencode", Some("worker"), Some("opencode-go/minimax-m3.1-flash"), Some("high"), None, None, None)
             .unwrap()
             .unwrap();
         assert!(command.contains("opencode --standalone --model 'opencode-go/minimax-m3.1-flash#high' --auto"));
         assert!(command.starts_with("OPENCODE_CONFIG_DIR='"));
-        let attended = agent_command("opencode", None, None, None, None, None).unwrap().unwrap();
+        let attended = agent_command("opencode", None, None, None, None, None, None).unwrap().unwrap();
         assert!(attended.contains("opencode --standalone;") || attended.contains("opencode --standalone "));
         assert!(!attended.contains("--auto") && !attended.contains("--model"));
     }
@@ -1297,4 +1504,3 @@ mod tests {
         assert_eq!(codex_flags(Some("gpt-6.1-sol"), Some("high")), " -m 'gpt-6.1-sol' -c 'model_reasoning_effort=\"high\"'");
     }
 }
-        assert_eq!(choice("claude", Some("fable"), Some("max"), None), Ok((Some("fable".into()), Some("max".into()))));

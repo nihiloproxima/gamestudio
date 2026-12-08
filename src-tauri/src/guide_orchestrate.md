@@ -139,8 +139,30 @@ git log --oneline HEAD..jeu-12-armures-torse
 git diff HEAD...jeu-12-armures-torse
 ```
 
-Vérifie que le travail répond à la fiche, reste dans son périmètre et passe la vérification. S'il manque quelque chose,
-dis-le-lui (`studio send`) et attends : deux allers-retours au plus, sinon laisse l'élément de côté (étape 7).
+Vérifie que le travail répond à la fiche, reste dans son périmètre et passe la vérification.
+
+Un changement qui dépasse un fichier ou deux passe aussi par la revue de Studio : un agent en lecture seule mène trois
+relecteurs (ce qui casse, comment c'est construit, ce qui était demandé), qui se contredisent avant qu'il tranche.
+
+```sh
+studio review <session> --context "<le périmètre que tu lui as donné, la commande de vérification>"
+studio wait <revue>       # l'id que donne studio review ; relance-le tant qu'elle travaille
+studio report <revue>     # son rapport : remarques, du plus grave au moins grave, puis le verdict
+```
+
+Lis le rapport. S'il demande des corrections, transmets-le à l'agent :
+
+```sh
+studio send <session> "Rapport de revue : studio report <revue>. Vérifie chaque remarque dans le code, corrige ce qui tient, applique les exceptions qu'il recommande comme il le dit, puis dis ce que tu écartes et pourquoi."
+studio wait <session>
+```
+
+Puis relis ses corrections ; pour une seconde revue, relance `studio review <session> --context "<ce qui a été corrigé,
+ce qui a été écarté et pourquoi>"`, qui remplace la première. Un petit changement (un fichier ou deux) se passe de la
+revue : ta relecture du diff suffit.
+
+S'il manque quelque chose, dis-le-lui (`studio send`) et attends : deux allers-retours au plus, revue comprise, sinon
+laisse l'élément de côté (étape 7).
 
 Puis fusionne :
 
@@ -162,7 +184,7 @@ Une fois fusionné et vérifié :
 
 ```sh
 studio note JEU-12 "Fusionné dans <ta branche> : <ce qui a été fait, ce qu'il faudra vérifier à l'usage>"
-studio stop <session>
+studio stop <session>     # sa revue s'arrête avec lui
 git worktree remove <son worktree>
 git branch -d jeu-12-armures-torse
 ```
