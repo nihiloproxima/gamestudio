@@ -45,7 +45,8 @@ pub fn options(agent: &str) -> Result<Options, String> {
 fn claude() -> Options {
     let efforts: Vec<String> = sessions::EFFORTS.iter().map(|e| e.to_string()).collect();
     let model = |id: &str, label: &str| Model { id: id.into(), label: label.into(), efforts: efforts.clone() };
-    Options { models: vec![model("opus", "Opus"), model("sonnet", "Sonnet"), model("haiku", "Haiku")], efforts }
+    let models = vec![model("fable", "Fable"), model("opus", "Opus"), model("sonnet", "Sonnet"), model("haiku", "Haiku")];
+    Options { models, efforts }
 }
 
 fn cached(slot: &Slot, read: fn() -> Result<Options, String>) -> Result<Options, String> {

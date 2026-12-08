@@ -99,10 +99,15 @@ function suggestBranch() {
 }
 watch(itemId, suggestBranch, { immediate: true });
 
-/** A mission belongs to a session without an item; it works on the roadmap, in the main checkout. */
-watch(itemId, (id) => {
-  if (id !== NONE) preset.value = null;
-});
+/** A mission belongs to a session without an item; it works on the roadmap, in the main checkout. Opened on an item,
+ * the sheet forgets the last launch's mission. */
+watch(
+  itemId,
+  (id) => {
+    if (id !== NONE) preset.value = null;
+  },
+  { immediate: true },
+);
 watch(preset, (p) => {
   if (p) place.value = "main";
 });

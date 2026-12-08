@@ -405,7 +405,7 @@ fn unique_id(base: &str) -> String {
 }
 
 /// Unattended sessions run in Claude's auto mode: its classifier, not a person, clears each action. The orchestrator
-/// thinks with the strongest model.
+/// thinks with Opus.
 fn claude_flags(role: Option<&str>, model: Option<&str>, effort: Option<&str>) -> String {
     let mut flags = String::new();
     match (role, model) {
@@ -1297,3 +1297,4 @@ mod tests {
         assert_eq!(codex_flags(Some("gpt-6.1-sol"), Some("high")), " -m 'gpt-6.1-sol' -c 'model_reasoning_effort=\"high\"'");
     }
 }
+        assert_eq!(choice("claude", Some("fable"), Some("max"), None), Ok((Some("fable".into()), Some("max".into()))));

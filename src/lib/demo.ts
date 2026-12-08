@@ -372,6 +372,7 @@ export const demoApi: Api = {
       agent === "claude"
         ? {
             models: [
+              { id: "fable", label: "Fable", efforts: claude },
               { id: "opus", label: "Opus", efforts: claude },
               { id: "sonnet", label: "Sonnet", efforts: claude },
               { id: "haiku", label: "Haiku", efforts: claude },

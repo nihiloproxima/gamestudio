@@ -46,10 +46,10 @@ Agents
               [--preset <mission>] [--model <modèle>] [--effort <niveau>]
                                              lance un agent : nouveau worktree (--branch), dossier courant (--here)
                                              ou, par défaut, dépôt principal ; --model et --effort choisissent
-                                             parmi ceux de l'agent (Claude : opus, sonnet, haiku ; Codex : ceux de
-                                             `codex debug models`). Sans
-                                             élément, --preset groom|brainstorm donne à la session libre une mission —
-                                             trier la roadmap, brainstormer — sans worktree, en mode auto
+                                             parmi ceux de l'agent (Claude : fable, opus, sonnet, haiku ; Codex :
+                                             ceux de `codex debug models`). Sans élément, --preset groom|brainstorm
+                                             donne à la session libre une mission — trier la roadmap, brainstormer —
+                                             sans worktree, en mode auto
   studio sessions                            les sessions du projet et ce qu'elles font
   studio wait [<session>…] [--timeout <s>]   attend qu'une de ces sessions finisse son tour, attende ou s'arrête
                                              (par défaut : les agents que tu as lancés ; 540 s au plus)
