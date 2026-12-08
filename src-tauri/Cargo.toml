@@ -1,6 +1,6 @@
 [package]
 name = "studio"
-version = "0.2.1"
+version = "0.2.2"
 description = "Studio, a workbench for developers and the coding agents that build their projects"
 authors = ["Nathan Plouvier"]
 license = "MIT"
